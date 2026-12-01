@@ -93,7 +93,9 @@ function M.exec(conn, sql, tag)
         end
     end
     if not ok or type(res) ~= "table" then
-        logger.dbg(prefix(tag) .. "exec 失败: " .. tostring(sql))
+        -- 回退时真正执行的是 sql2，只打 sql 会让人以为回退没生效
+        logger.err(prefix(tag) .. "exec 失败: " .. tostring(sql)
+            .. (sql2 and (" | 回退: " .. tostring(sql2)) or ""))
         return nil
     end
     return res
@@ -122,14 +124,16 @@ function M.withStatement(conn, sql, fn, tag)
         end
     end
     if not stmt then
-        logger.err(prefix(tag) .. "SQL prepare 失败: " .. tostring(sql))
+        logger.err(prefix(tag) .. "SQL prepare 失败: " .. tostring(sql)
+            .. (sql2 and (" | 回退: " .. tostring(sql2)) or ""))
         return nil
     end
     local ok, result = pcall(fn, stmt)
     pcall(function() stmt:close() end)
     if ok then return result end
     logger.err(prefix(tag) .. "SQL 执行失败: " .. tostring(result)
-        .. " | " .. tostring(sql))
+        .. " | " .. tostring(sql)
+        .. (sql2 and (" | 回退: " .. tostring(sql2)) or ""))
     return nil
 end
 

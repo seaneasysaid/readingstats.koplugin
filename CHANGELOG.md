@@ -39,13 +39,22 @@
 - **热力图高度预算**（`heatmap_view.lua` · `cellByHeight`）：`fixed_h` 只计入 1 个 `SECTION_GAP`，而 `content` 中 `grid_cc` 上下各插一个 `VerticalSpan(SECTION_GAP)`；其中常数 `16 / 6 / 18` 与后文 `scaleBySize(16)/(6)/(18)` 重复硬编码。改为 `SECTION_GAP * 2 + 16 + 6 + 18`。
 - **语句预处理补齐回退**（`stats_db.lua` · `M.withStatement`）：`M.exec` 在 `conn:exec` 失败时会按 `sql:gsub("page_stat","page_stat_data")` 重试，`M.withStatement` 无此回退；`reading_insights.lua` 9 处、`reading_stats_view.lua` 6 处查询全走后者，旧表结构库上 prepare 全失败、界面整屏空白。抽出 `tryPrepare(sql)`，失败且 SQL 不含 `page_stat_data` 时按同一规则替换重试一次，仍失败才 `logger.err` 并返回 `nil`。
 
+### 🔧 追加修复（同批次第二轮，仍记在 v1.0.6）
+
+> 装到设备后按实机尺寸复核出四处「常量没跟着缩放 / 命中区与绘制各算一遍」的问题，都属显示与日志层面，不改数据。
+
+- **热力图高度估算与实际占位脱节**（`heatmap_view.lua` · `cellByHeight`，:376）：`fixed_h` 里把标题下竖距、图例行高、图例下竖距、汇总结行高写死成裸 `2/16/6/18`，而内容里用的是同一批 `Screen:scaleBySize` 数值，scale≠1 的设备上整块高度被低估（Voyage 约 33px），一直靠 6% 余量兜着。改成 `TITLE_GAP_V` / `LEGEND_H` / `LEGEND_GAP` / `SUMMARY_H` 四个常量，两处共用。
+- **导航命中区与按钮各算一遍坐标**（`reading_stats_view.lua` · `build`，:917）：命中区按 `screen_h - nav_h` 硬算，而真正决定摆位的是带 80px 下限的 `scroll_h`；小屏 + 大字号时按钮被顶出屏幕、命中区留在内容区，点正文底部会误触翻页。改为两者共用 `top_h + scroll_h`，并把下限降到 20px。
+- **布局缓存 key 少算两个输入**（`reading_insights.lua` · `layoutKey`，:559）：只拼窗口宽度、内边距、列间距，而 `col_width` 还取决于 `Size.line.medium` 与 `scaleBySize(2)`；换字号但窗口宽度不变时会命中旧布局。key 补上这两项（仍用 `tostring`，不用会截断小数的 `%d`）。
+- **回退语句失败时日志只剩原句**（`stats_db.lua` · `exec` / `withStatement`，:96 / :125）：`page_stat` → `page_stat_data` 回退后仍然失败，日志只打第一条语句，且 `exec` 那处是 `dbg` 级、发布版根本看不到。三处失败日志都带上「实际执行的是哪条」并升到 `err`。
+
 ### ⚙️ 已知但本批不改
 
 - **不改数据口径**（`page_stat` vs `page_stat_data`）：视图 `duration/(last_page-first_page+1)` 为整数除法，配合 `INNER JOIN book`，在「改过页数」或「`book` 行缺失」时理论上会丢数据；真机副本实测两表行数与 `sum(duration)` 完全相等，当前零影响，留作口径记录。
 - **不改 `86400` 常量与 DST 运算**（`reading_stats_view.lua` · `weekStart` / `allow_next` / 日桶切分，:75 / :102 / :209）：设备时区为 `Asia/Shanghai`，无夏令时，不触发。
 - **不动死代码**（`title_line2` 整链、`fonts.label`、`titleLine2`、`_build` 里的 `stats = stats` 死状态等）：属降噪范畴，不在修复批次里改结构。
 
-仅涉及 `reading_insights.lua`、`reading_stats_view.lua`、`heatmap_view.lua`、`stats_db.lua` 四个文件；`main.lua`、`calendar_stats.lua`、`_meta.lua` 未动，布局与交互未变。
+仅涉及 `reading_insights.lua`、`reading_stats_view.lua`、`heatmap_view.lua`、`stats_db.lua` 四个文件；`main.lua`、`calendar_stats.lua`、`_meta.lua` 未动。第二轮只调整了热力图高度估算与报告页导航的摆放位置，菜单结构、手势与输入方式不变。
 
 ## [v1.0.5] - 2026-11-08 — 日历时长缩写与颜色档位调整
 

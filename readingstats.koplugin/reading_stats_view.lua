@@ -914,12 +914,16 @@ function ReadingStatsView:init()
     local tab_h    = tab_bar:getSize().h
     local nav_pad  = Screen:scaleBySize(6)
     local nav_cell = Screen:scaleBySize(42)
-    local nav_row  = self:buildNavRow(
-        self.screen_h - (nav_cell + 2 * self.line_thin + 2 * nav_pad), nav_cell, nav_pad)
 
     local top_h = header_h + tab_h
-    local nav_h = nav_row and nav_row:getSize().h or 0
-    local scroll_h = math.max(Screen:scaleBySize(80), self.screen_h - top_h - nav_h)
+    local b     = self.bounds or {}
+    local has_nav = (b.allow_prev or b.allow_next) and true or false
+    local nav_h   = has_nav and (nav_cell + 2 * self.line_thin + 2 * nav_pad) or 0
+    -- nav_row 的 y 必须和它实际被摆放的位置同源：以前按 screen_h - nav_h 硬算，
+    -- 而真正决定位置的是 scroll_h。小屏 + 大字号时 scroll_h 被 80px 下限抬高，
+    -- nav_row 会顶出屏幕、命中区却仍留在屏内 —— 点内容底部误触翻页，真按钮点不到。
+    local scroll_h = math.max(Screen:scaleBySize(20), self.screen_h - top_h - nav_h)
+    local nav_row  = has_nav and self:buildNavRow(top_h + scroll_h, nav_cell, nav_pad) or nil
 
     local scroll = ScrollableContainer:new{
         dimen = Geom:new{ w = self.screen_w, h = scroll_h },

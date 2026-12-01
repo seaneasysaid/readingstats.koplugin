@@ -309,6 +309,12 @@ function HeatmapWindow:_build()
     -- 标题行高度（与「日历阅读统计」的翻页框同高，手指好点）
     local TITLE_H      = Screen:scaleBySize(30)
     local SUB_H        = Screen:scaleBySize(18)
+    -- 下面四项也是内容里的实际占位（标题下竖距 / 图例行 / 图例下竖距 / 汇总结行高）。
+    -- 以前 cellByHeight 里写的是裸 2/16/6/18，scale≠1 的设备上 fixed_h 会低估整块高度。
+    local TITLE_GAP_V  = Screen:scaleBySize(2)
+    local LEGEND_H     = Screen:scaleBySize(16)
+    local LEGEND_GAP   = Screen:scaleBySize(6)
+    local SUMMARY_H    = Screen:scaleBySize(18)
 
     local function scaleLine(v)
         local s = Screen:scaleBySize(v)
@@ -373,8 +379,8 @@ function HeatmapWindow:_build()
     local function cellByHeight()
         -- 窗口里除网格外的固定高度
         -- 注意：content 里 grid_cc 上下各一个 SECTION_GAP，是 2 个不是 1 个（原来少算了一个）
-        local fixed_h = TITLE_H + 2 + SUB_H                 -- 标题 + 区间
-                      + SECTION_GAP * 2 + 16 + 6 + 18       -- 网格上下留白 + 图例 + 汇总
+        local fixed_h = TITLE_H + TITLE_GAP_V + SUB_H       -- 标题 + 区间
+                      + SECTION_GAP * 2 + LEGEND_H + LEGEND_GAP + SUMMARY_H
                       + (FRAME_PAD + FRAME_BORDER) * 2
         local block_fixed = row_blocks * (MONTH_H + Screen:scaleBySize(4) + GAP * 6)
                           + (row_blocks - 1) * SECTION_GAP
@@ -612,18 +618,18 @@ function HeatmapWindow:_build()
     local content = VerticalGroup:new {
         align = "center",
         title_cc_widget,
-        VerticalSpan:new { width = Screen:scaleBySize(2) },
+        VerticalSpan:new { width = TITLE_GAP_V },
         range_row,
         VerticalSpan:new { width = SECTION_GAP },
         grid_cc,
         VerticalSpan:new { width = SECTION_GAP },
         CenterContainer:new {
-            dimen = Geom:new { w = inner_w, h = Screen:scaleBySize(16) },
+            dimen = Geom:new { w = inner_w, h = LEGEND_H },
             legend,
         },
-        VerticalSpan:new { width = Screen:scaleBySize(6) },
+        VerticalSpan:new { width = LEGEND_GAP },
         CenterContainer:new {
-            dimen = Geom:new { w = inner_w, h = Screen:scaleBySize(18) },
+            dimen = Geom:new { w = inner_w, h = SUMMARY_H },
             TextWidget:new { text = summary_str, face = face_sub, fgcolor = BLACK },
         },
     }

@@ -557,7 +557,11 @@ local function buildSerifFonts()
 end
 
 local function layoutKey(max_widget_width, padding_h, column_gap)
+    -- 用 tostring 而不是 string.format("%d")：LuaJIT 的 %d 会把小数静默截断，4.2 与 4.8 会撞键。
+    -- buildLayout 里还用了 Size.line.medium 和 scaleBySize(2)，它们同样决定 col_width：
+    -- 换字号（或换屏）但窗口宽度没变时必须重算，否则会拿到另一个字号下的旧布局。
     return tostring(max_widget_width) .. ":" .. tostring(padding_h) .. ":" .. tostring(column_gap)
+        .. ":" .. tostring(Size.line.medium) .. ":" .. tostring(Screen:scaleBySize(2))
 end
 
 local function buildLayout(max_widget_width, padding_h, column_gap)
