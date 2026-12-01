@@ -79,23 +79,32 @@ end
 --- 兼容旧版 KOReader 的表名：page_stat 查不到时自动回退到 page_stat_data。
 function M.exec(conn, sql, tag)
     if not conn or not sql then return nil end
+    -- sql2 必须在函数作用域声明：写在 if 块里的话，后面打日志时它已经出作用域，
+    -- 日志会静默退化成全局 nil，"回退"信息永远打印不出来。
+    local sql2
     local ok, res = pcall(function() return conn:exec(sql) end)
+    -- lua-ljsqlite3 的 resultset 在「查询结果 0 行」时返回 nil, 0（不是空表），
+    -- 见 common/lua-ljsqlite3/init.lua:623。这种是正常空结果，不能当 SQL 失败：
+    -- 否则热力图翻到没数据的页、日历翻到空月份都会误报一条 error 并返回 nil。
+    if ok and res == nil then return {} end
     if not ok or type(res) ~= "table" then
         -- 只回退「确实写的旧表名」的语句：SQL 里本来就是 page_stat_data 时不能替换，
         -- 否则 gsub 会把 page_stat_data 改成 page_stat_data_data（gsub 吃掉 page_stat 后
         -- 从剩下的 _data 继续扫描，拼出 _data_data，不是直觉以为的 page_stat_datadata）。
-        local sql2
         if not sql:find("page_stat_data", 1, true) then
             sql2 = sql:gsub("page_stat", "page_stat_data")
         end
         if sql2 and sql2 ~= sql then
             ok, res = pcall(function() return conn:exec(sql2) end)
+            if ok and res == nil then return {} end
         end
     end
     if not ok or type(res) ~= "table" then
-        -- 回退时真正执行的是 sql2，只打 sql 会让人以为回退没生效
+        -- 回退时真正执行的是 sql2，只打 sql 会让人以为回退没生效；
+        -- res 在 ok=false 时是 pcall 的错误对象，必须打出来才定位得了（老版本只打 SQL）。
         logger.err(prefix(tag) .. "exec 失败: " .. tostring(sql)
-            .. (sql2 and (" | 回退: " .. tostring(sql2)) or ""))
+            .. (sql2 and (" | 回退: " .. tostring(sql2)) or "")
+            .. " | 错误: " .. tostring(res))
         return nil
     end
     return res
@@ -106,26 +115,27 @@ end
 --- 语法错的 SQL、或连接已失效时 conn:prepare 会直接抛，不能指望调用方外面套了 pcall。
 function M.withStatement(conn, sql, fn, tag)
     if not conn then return nil end
+    local sql2
     local function tryPrepare(s)
         local pok, stmt = pcall(function() return conn:prepare(s) end)
         if pok and stmt then return stmt end
-        return nil
+        return nil, stmt
     end
-    local stmt = tryPrepare(sql)
+    local stmt, perr = tryPrepare(sql)
     if not stmt then
         -- 与 exec 相同的表名回退：旧版 KOReader 的库没有 page_stat 视图，只有 page_stat_data 表。
         -- 以前只有 exec 回退，走 withStatement 的调用方（阅读分析 / 阅读报告）在旧库上会整屏 0。
-        local sql2
         if not sql:find("page_stat_data", 1, true) then
             sql2 = sql:gsub("page_stat", "page_stat_data")
         end
         if sql2 and sql2 ~= sql then
-            stmt = tryPrepare(sql2)
+            stmt, perr = tryPrepare(sql2)
         end
     end
     if not stmt then
         logger.err(prefix(tag) .. "SQL prepare 失败: " .. tostring(sql)
-            .. (sql2 and (" | 回退: " .. tostring(sql2)) or ""))
+            .. (sql2 and (" | 回退: " .. tostring(sql2)) or "")
+            .. " | 错误: " .. tostring(perr))
         return nil
     end
     local ok, result = pcall(fn, stmt)
