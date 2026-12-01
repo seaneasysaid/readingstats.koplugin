@@ -605,10 +605,13 @@ function ReadingStatsView:buildChartCard()
         end
     end
 
+    -- 基线用柱区实宽（n*bar_w + (n-1)*gap），不是 chart_w：bar_w 是向下取整的，
+    -- 两者差最多 n-1 px，用 chart_w 会在右端多出一截没有柱子的线头。
+    local bars_w = n * bar_w + (n - 1) * gap
     local chart_col = VerticalGroup:new{
         align = "left",
         bars_row,
-        LineWidget:new{ dimen = Geom:new{ w = chart_w, h = self.line_thin }, background = Blitbuffer.COLOR_BLACK },
+        LineWidget:new{ dimen = Geom:new{ w = bars_w, h = self.line_thin }, background = Blitbuffer.COLOR_BLACK },
         VerticalSpan:new{ width = Size.padding.tiny },
         labels_row,
     }

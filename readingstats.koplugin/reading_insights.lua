@@ -313,20 +313,22 @@ local function saveInsightsMode(mode)
 end
 
 --CACHE
-local insightsCache = G_reader_settings:readSetting("readingInsights_cache") or {
+local insightsCache = (G_reader_settings and G_reader_settings:readSetting("readingInsights_cache")) or {
     streaks = nil,
     yearRange = nil,
     yearlyStats = nil,
     monthlyReadingDays = nil,
     monthlyReadingHours = nil,
 }
-local cache_timestamps = G_reader_settings:readSetting("readingInsights_cacheTimestamps") or {
+local cache_timestamps = (G_reader_settings and G_reader_settings:readSetting("readingInsights_cacheTimestamps")) or {
     partialClear = 1262304000,
     fullClear = 1262304000,
     statsSynced = 1262304000,
     lastRefreshed = 1262304000,
 }
-local cachedLayout = nil
+-- 按布局参数分开缓存：书单页用 4/5 屏宽 + 15px padding，分析卡片用 5/6 屏宽 + Size.padding.large，
+-- 两者共用同一个 buildLayout。以前存在单个 cachedLayout 变量里，谁后调用谁覆盖，而且转屏/改字号永不重算。
+local layout_cache = {}
 
 local function uploadCacheTimestampsTogreader()
     G_reader_settings:saveSetting("readingInsights_cacheTimestamps", cache_timestamps)
@@ -554,6 +556,10 @@ local function buildSerifFonts()
     }
 end
 
+local function layoutKey(max_widget_width, padding_h, column_gap)
+    return tostring(max_widget_width) .. ":" .. tostring(padding_h) .. ":" .. tostring(column_gap)
+end
+
 local function buildLayout(max_widget_width, padding_h, column_gap)
     local content_width = max_widget_width - 2 * padding_h
     local col_width = math.floor((max_widget_width - Size.line.medium) / 2 ) - Screen:scaleBySize(2)
@@ -564,8 +570,13 @@ local function buildLayout(max_widget_width, padding_h, column_gap)
         content_width = content_width,
         col_width = col_width,
     }
-    cachedLayout = a
+    layout_cache[layoutKey(max_widget_width, padding_h, column_gap)] = a
     return a
+end
+
+local function getLayout(max_widget_width, padding_h, column_gap)
+    return layout_cache[layoutKey(max_widget_width, padding_h, column_gap)]
+        or buildLayout(max_widget_width, padding_h, column_gap)
 end
 
 local function buildColumnSeparator(height)
@@ -967,7 +978,9 @@ local function buildMonthlyChart(popup_self, monthly_data, layout, fonts)
         local bars_row = HorizontalGroup:new{ align = "bottom" }
         local month_labels_row = HorizontalGroup:new{ align = "top" }
         local baseline_h = Size.line.medium
-        local total_bar_height = bar_height + label_height
+        -- 列实际高度 = label_height + bar_h(≤bar_height) + baseline_h，原来漏了 baseline_h，
+        -- BottomContainer 按 dimen.h - contentSize.h 摆放，内容高于 dimen 时 y 为负 → 柱子上溢压上一行。
+        local total_bar_height = bar_height + label_height + baseline_h
 
         for i, m in ipairs(data_slice) do
             local value = tonumber(m[value_key]) or 0
@@ -1251,12 +1264,16 @@ local function buildInsightsSections(popup_self, streaks, yearly_stats, yearRang
 
     local chart = buildMonthlyChart(popup_self, monthly_data, layout, fonts)
     local yearDataBlock
-    if chart and year_header and yearly_row then
+    -- chart 为 nil（该年没有任何 page_stat 数据，见 buildMonthlyChart 的空表分支）时也必须建块：
+    -- year_header 里带着上/下一年按钮，跟 chart 一起丢掉的话用户就翻不出这一年了。
+    if year_header and yearly_row then
         yearDataBlock = VerticalGroup:new{
             year_header,
             yearly_row,
-            chart,
         }
+        if chart then
+            table.insert(yearDataBlock, chart)
+        end
         yearDataBlock = FrameContainer:new{
             padding = 0,
             margin = 0,
@@ -2161,7 +2178,6 @@ local function getDataToBeDisplayed(popup_self)
         popup_self.selected_year = yearRange.max_year
     end
     if (not yearExistsInCache(popup_self.selected_year)) or (not insightsCache.streaks) then
-        popup_self.modal = false
         logger.info("READING-INSIGHTS-POPUP: RETURNING FALLBACK ARRAY")
         return fallbackTable
     end
@@ -2169,9 +2185,12 @@ local function getDataToBeDisplayed(popup_self)
 end
 
 function ReadingInsightsPopup:init()
+    -- 类表默认 modal = true；下面 getDataToBeDisplayed 的 fallback 分支以前会把它置 false 且从不恢复，
+    -- 走一次 fallback 后实例永久非模态，卡片底下控件会被点穿。这里每次 init 都重置。
+    self.modal = true
     local screen_w = Screen:getWidth()
     local screen_h = Screen:getHeight()
-    local max_widget_width = screen_w * 5/6
+    local max_widget_width = math.floor(screen_w * 5/6)
     if screen_w > screen_h then
         max_widget_width = math.floor(max_widget_width * screen_h / screen_w)
     end
@@ -2189,7 +2208,7 @@ function ReadingInsightsPopup:init()
     end
 
     local fonts = buildSerifFonts()
-    local widget_layout = cachedLayout or buildLayout(max_widget_width, Size.padding.large, Screen:scaleBySize(20))
+    local widget_layout = getLayout(max_widget_width, Size.padding.large, Screen:scaleBySize(20))
     local sections = buildInsightsSections(
         self,
         streaks,
@@ -2224,7 +2243,16 @@ function ReadingInsightsPopup:init()
     }
 
     if everything.isPlaceholder then
-        self:onGoToPrevYear(self, self.selected_year)
+        -- 只重试一次。无 statistics.sqlite3 或查询全失败时 yearExistsInCache 永远是 false，
+        -- 原来这里 → onGoToPrevYear → tickAfterNext → update → init → 又回这里，无限重建整棵树。
+        if self._placeholder_retried then
+            logger.warn("READING-INSIGHTS-POPUP: still placeholder after one retry, rendering empty state")
+        else
+            self._placeholder_retried = true
+            self:onGoToPrevYear(self, self.selected_year)
+        end
+    else
+        self._placeholder_retried = nil
     end
 
     self.dimen = Geom:new{ w = screen_w, h = screen_h }

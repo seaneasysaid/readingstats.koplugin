@@ -372,8 +372,9 @@ function HeatmapWindow:_build()
     -- 再按高度算：整块（月份标签 + 7 行网格）要能塞进屏幕
     local function cellByHeight()
         -- 窗口里除网格外的固定高度
+        -- 注意：content 里 grid_cc 上下各一个 SECTION_GAP，是 2 个不是 1 个（原来少算了一个）
         local fixed_h = TITLE_H + 2 + SUB_H                 -- 标题 + 区间
-                      + SECTION_GAP + 16 + 6 + 18          -- 图例 + 汇总
+                      + SECTION_GAP * 2 + 16 + 6 + 18       -- 网格上下留白 + 图例 + 汇总
                       + (FRAME_PAD + FRAME_BORDER) * 2
         local block_fixed = row_blocks * (MONTH_H + Screen:scaleBySize(4) + GAP * 6)
                           + (row_blocks - 1) * SECTION_GAP

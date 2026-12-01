@@ -6,6 +6,47 @@
 
 ---
 
+## [v1.0.6] - 2026-12-01（Debug 审计回归）
+
+> 本次 9 项：版本号升至 **`v1.0.6`**，全部为稳定性与显示修复，**不新增功能**、不改任何数据格式。
+> 改动前对真机统计库副本做过口径核对（`page_stat` 42,669 行 / `sum(duration)` 1,100,527 秒 / 54 本 / 122 个阅读日，
+> `book.pages == total_pages` 全量一致），只动四个文件，无表结构、无设置项、无数据格式变更；
+> 书源、书架、进度、已下载章节、统计库原有数据全部不受影响。
+
+### 📱 实机验证（Kindle Voyage · 2026-12-01 日志核对）
+
+- **部署**：Kobo（`K:`）与 Kindle Voyage（`N:`）双端部署，7 个文件逐一 SHA256 一致；Kindle 侧 KOReader v2026.07.2 / 1072x1448，`20:55:46 Looking for plugins in directory: plugins` 确认全新进程加载新代码。
+- **零崩溃**：整个进程 `attempt to index` / `Traceback` / `LUA ERROR` 全部 0 条；本插件新增的错误前缀 `READING-STATS-DB` 也 0 条。
+- **第 1 项未触发兜底**：`20:55:58 RETURNING FALLBACK ARRAY` 只在首次构建出现一次，随即重算拿到真数据；全程没有 `still placeholder after one retry` 警告，说明占位符自调用循环没被激活。
+- **缓存行为正常**：`20:55:57`–`20:56:04`（约 7 秒）重算 `YearRange` / `MonthlyReadingDays` / `MonthlyReadingHours` / `streaks` / `YearlyStats`，原因是统计库 mtime 刚被写入触发 `clearCacheIfRequired`；之后 8 次构建全部命中缓存，无重复计算。
+- **与插件无关的既有报错**：唯一一条 ERROR 是 `failed to register crengine font: <mnt/us/fonts/FZSKBXKK.ttf>`，自 11/28 起每次启动都存在（设备端字体文件损坏），与本插件改动无因果关系。
+
+### 🔬 自动化核对（9 项的验收证据）
+
+- **语法与三维桩件全绿**：`check_lua.js` 六文件 OK；`menu_smoke` / `render_smoke` / `calendar_layout_smoke` 均 `FAIL=0 WARN=0 logger.err=0`。`VerticalSpan` 60 处按本机前端语义（`ui/widget/verticalspan.lua` 以 `width` 作高）保持原样，不作为 bug 处理。
+- **新增阅读分析桩件**：`_smoke/insights_smoke.lua`（`render_smoke` 桩件 + `_smoke/driver.lua`）覆盖 无库 / 库在无行 / 有数据 三场景，断言 `UIManager:tickAfterNext` 队列必须收敛、`popup_frame:getSize()` 必须 > 0 → PASS（各 2 次 `UIManager:show`、tick 2 轮收敛）。
+- **负向对照**：把第 1 项还原成无限自调用重跑桩件，立刻报 `[FAIL] 无库：跑 200 轮后队列还剩 1 个（无限循环）`、`UIManager:show` 计数 102 —— 缺陷真实存在，修复有效。
+
+### 🧩 修复
+
+- **占位态自调用收敛**（`reading_insights.lua` · `ReadingInsightsPopup:getDataToBeDisplayed`，:2245）：原 `if everything.isPlaceholder then self:onGoToPrevYear(self, self.selected_year) end` 无条件触发 `onGoToPrevYear → buildAndShowTargetYear → UIManager:tickAfterNext(update) → init → getDataToBeDisplayed`，形成无出口重建环。改为 `_placeholder_retried` 一次性闸门：首次置位并重试，二次命中即 `logger.warn("READING-INSIGHTS-POPUP: still placeholder after one retry, rendering empty state")` 落空态；`else` 分支把该字段清回 `nil`，后续有数据时仍可正常刷新。
+- **布局缓存分键**（`reading_insights.lua` · `buildLayout` / 新增 `layoutKey`、`getLayout`，:567 / :2192）：单槽 `cachedLayout` 被 `BookListPopup:init`（`max_widget_width = 4/5 屏宽 + scaleBySize(15) + border`）与 `ReadingInsightsPopup:update`（`5/6 屏宽 + Size.padding.large + scaleBySize(20)`）共用，后调用者永远命中前者的窄版树。改为 `layout_cache[layoutKey(max_widget_width, padding_h, column_gap)]`，键由三个几何参数拼接，两条布局各自命中、互不覆写。
+- **`modal` 单向改写**（`reading_insights.lua` · `ReadingInsightsPopup:init` / `getDataToBeDisplayed`，:2164）：`popup_self.modal = false` 为单向赋值，`BookListPopup` 借用同一实例换树后不恢复，回到主视图即失去「点空白关闭」。改为 `init` 首行显式 `self.modal = true`，并删除该处改写。
+- **年度块 `chart` 缺失容错**（`reading_insights.lua` · 年块组装，:2189-2196）：`if chart and year_header and yearly_row then` 令 `chart == nil`（该年无月度数据）时连 `year_header`（年份标题 + 右对齐年总时长）一起丢弃。改为 `if year_header and yearly_row then`，先组 `VerticalGroup:new{year_header, yearly_row}`，`chart` 存在再 `table.insert`。
+- **模块加载期全局兜底**（`reading_insights.lua` · 文件头 `insightsCache` / `cache_timestamps`，:316 / :323）：`local insightsCache = G_reader_settings:readSetting("readingInsights_cache")` 在全局缺失时直接抛 `attempt to index a nil value`，整个模块加载失败、菜单项随之消失。改为 `(G_reader_settings and G_reader_settings:readSetting(...)) or {}`，`cache_timestamps` 同法处理并保留原默认时间戳表 `{ partialClear = 1262304000, ... }`。
+- **月度累计柱高补齐基线**（`reading_insights.lua` · 月柱区块，:970）：`total_bar_height = bar_height + label_height` 与列实际占位 `label_height + bar_h + baseline_h`（`baseline_h = Size.line.medium`）差一个基线，上方「最长的书」卡片被柱图压住。改为 `bar_height + label_height + baseline_h`。
+- **柱图基线宽度对齐**（`reading_stats_view.lua` · 柱状图基线段，:611）：基线 `LineWidget` 取 `chart_w`（按可用宽推导），柱区实宽为 `n * bar_w + (n - 1) * gap`（`bar_w` 经 `math.floor` 后更小），右端恒多出一截。新增 `local bars_w = n * bar_w + (n - 1) * gap` 并作为基线宽度。
+- **热力图高度预算**（`heatmap_view.lua` · `cellByHeight`）：`fixed_h` 只计入 1 个 `SECTION_GAP`，而 `content` 中 `grid_cc` 上下各插一个 `VerticalSpan(SECTION_GAP)`；其中常数 `16 / 6 / 18` 与后文 `scaleBySize(16)/(6)/(18)` 重复硬编码。改为 `SECTION_GAP * 2 + 16 + 6 + 18`。
+- **语句预处理补齐回退**（`stats_db.lua` · `M.withStatement`）：`M.exec` 在 `conn:exec` 失败时会按 `sql:gsub("page_stat","page_stat_data")` 重试，`M.withStatement` 无此回退；`reading_insights.lua` 9 处、`reading_stats_view.lua` 6 处查询全走后者，旧表结构库上 prepare 全失败、界面整屏空白。抽出 `tryPrepare(sql)`，失败且 SQL 不含 `page_stat_data` 时按同一规则替换重试一次，仍失败才 `logger.err` 并返回 `nil`。
+
+### ⚙️ 已知但本批不改
+
+- **不改数据口径**（`page_stat` vs `page_stat_data`）：视图 `duration/(last_page-first_page+1)` 为整数除法，配合 `INNER JOIN book`，在「改过页数」或「`book` 行缺失」时理论上会丢数据；真机副本实测两表行数与 `sum(duration)` 完全相等，当前零影响，留作口径记录。
+- **不改 `86400` 常量与 DST 运算**（`reading_stats_view.lua` · `weekStart` / `allow_next` / 日桶切分，:75 / :102 / :209）：设备时区为 `Asia/Shanghai`，无夏令时，不触发。
+- **不动死代码**（`title_line2` 整链、`fonts.label`、`titleLine2`、`_build` 里的 `stats = stats` 死状态等）：属降噪范畴，不在修复批次里改结构。
+
+仅涉及 `reading_insights.lua`、`reading_stats_view.lua`、`heatmap_view.lua`、`stats_db.lua` 四个文件；`main.lua`、`calendar_stats.lua`、`_meta.lua` 未动，布局与交互未变。
+
 ## [v1.0.5] - 2026-11-08 — 日历时长缩写与颜色档位调整
 
 ### ⚡ 优化

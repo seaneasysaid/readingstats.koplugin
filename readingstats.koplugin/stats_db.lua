@@ -104,10 +104,25 @@ end
 --- 语法错的 SQL、或连接已失效时 conn:prepare 会直接抛，不能指望调用方外面套了 pcall。
 function M.withStatement(conn, sql, fn, tag)
     if not conn then return nil end
-    local ok, stmt = pcall(function() return conn:prepare(sql) end)
-    if not ok or not stmt then
-        logger.err(prefix(tag) .. "SQL prepare 失败: " .. tostring(stmt)
-            .. " | " .. tostring(sql))
+    local function tryPrepare(s)
+        local pok, stmt = pcall(function() return conn:prepare(s) end)
+        if pok and stmt then return stmt end
+        return nil
+    end
+    local stmt = tryPrepare(sql)
+    if not stmt then
+        -- 与 exec 相同的表名回退：旧版 KOReader 的库没有 page_stat 视图，只有 page_stat_data 表。
+        -- 以前只有 exec 回退，走 withStatement 的调用方（阅读分析 / 阅读报告）在旧库上会整屏 0。
+        local sql2
+        if not sql:find("page_stat_data", 1, true) then
+            sql2 = sql:gsub("page_stat", "page_stat_data")
+        end
+        if sql2 and sql2 ~= sql then
+            stmt = tryPrepare(sql2)
+        end
+    end
+    if not stmt then
+        logger.err(prefix(tag) .. "SQL prepare 失败: " .. tostring(sql))
         return nil
     end
     local ok, result = pcall(fn, stmt)
