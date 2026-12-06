@@ -1603,11 +1603,8 @@ end
 -- ======================== 书单弹窗（八行版，已改为七行显示） ========================
 
 local function getItemsPerPage()
-    local s = G_reader_settings:readSetting("mini_ri_sett", {})
-    if type(s) == "table" and type(s.items_per_page) == "number" then
-        return s.items_per_page
-    end
-    return 7
+    -- 固定八行：设置项已删除
+    return 8
 end
 local BookListPopup = FocusManager:extend{
     modal = true,
@@ -1615,7 +1612,7 @@ local BookListPopup = FocusManager:extend{
     title_line1 = nil,
     title_line2 = nil,
     current_page = 1,
-    items_per_page = 7,  -- 改为七行
+    items_per_page = 8,
     return_data = nil,
     ui = nil,
     target_height = nil,

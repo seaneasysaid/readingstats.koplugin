@@ -11,6 +11,7 @@ local ReadingInsights = require("reading_insights")
 local ReadingStatsView = require("reading_stats_view")
 
 local MENU_KEY = "reading_stats"
+local PLUGIN_VERSION = "1.0.7"
 
 -- 兜底执行：KOReader 里菜单回调/动态子菜单一旦抛错，会直接把整个阅读器打回系统
 -- （touchmenu 的 onMenuSelect 没有 pcall）。这里兜住，失败时记日志并弹提示，
@@ -82,41 +83,9 @@ function ReadingStats:addToMainMenu(menu_items)
         end
     end
 
-    -- 阅读分析每页行数（7 / 8）设置项
-    local rows_setting = {
-        text_func = function()
-            local s = G_reader_settings:readSetting("mini_ri_sett", {}) or {}
-            return string.format(_("阅读分析每页行数（%d）"), s.items_per_page or 7)
-        end,
-        -- 动态子菜单：外面套 pcall，避免构造失败时把阅读器整个带崩
-        sub_item_table_func = function()
-            local ok, res = pcall(function()
-                local sub = {}
-                for _i, n in ipairs({ 7, 8 }) do
-                    local rows = n
-                    sub[#sub + 1] = {
-                        text = tostring(rows) .. " " .. _("行"),
-                        checked_func = function()
-                            local s = G_reader_settings:readSetting("mini_ri_sett", {}) or {}
-                            return (s.items_per_page or 7) == rows
-                        end,
-                        callback = function()
-                            local s = G_reader_settings:readSetting("mini_ri_sett", {}) or {}
-                            s.items_per_page = rows
-                            G_reader_settings:saveSetting("mini_ri_sett", s)
-                        end,
-                    }
-                end
-                return sub
-            end)
-            if ok and type(res) == "table" then return res end
-            logger.err("READINGSTATS: build rows_setting failed: " .. tostring(res))
-            return {}
-        end,
-    }
-
     -- 入口名「阅读足迹」，与内置 statistics 插件的「阅读统计」区分
     -- 注意：这里不再使用 sorting_hint（本机解析不到顶级按钮），改为配合 order 定位
+    -- 设置项已全部去掉：跨度固定 26 周、阅读分析固定 8 行，四个子页面直接进
     menu_items[MENU_KEY] = {
         text = _("阅读足迹"),
         sub_item_table = {
@@ -145,15 +114,29 @@ function ReadingStats:addToMainMenu(menu_items)
                 end),
             },
             {
-                text = _("设置"),
-                -- 只放真实存在的项：任一子模块的 settings_menu 缺失时，直接塞 nil 会让
-                -- 数组在 nil 处截断，后面的项整段消失。
-                sub_item_table = (function()
-                    local items = {}
-                    if HeatmapView.settings_menu then items[#items + 1] = HeatmapView.settings_menu end
-                    items[#items + 1] = rows_setting
-                    return items
-                end)(),
+                text = _("关于"),
+                callback = function()
+                    safeCall("关于", function()
+                        local UIManager   = require("ui/uimanager")
+                        local InfoMessage = require("ui/widget/infomessage")
+                        UIManager:show(InfoMessage:new{
+                            text = string.format([[
+阅读足迹  v%s
+
+KOReader 的阅读统计插件，四个子页面共用 statistics 数据库，
+全部在本机计算，不联网、不上传。
+
+· 阅读报告：周 / 月 / 年 / 全部，时长趋势与读书排行
+· 日历阅读统计：按月看每天读了多久，点某天看书目
+· 阅读热力图：近 26 周每天一格，配每周总时长折线与每日一句
+· 阅读分析：阅读天数 / 页数、12 个月柱状、连续纪录、按月书单
+
+作者 seaneasysaid · MIT 协议
+github.com/seaneasysaid/readingstats.koplugin]], PLUGIN_VERSION),
+                            timeout = nil,
+                        })
+                    end)
+                end,
             },
         },
     }
