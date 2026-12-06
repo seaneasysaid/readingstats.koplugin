@@ -46,10 +46,10 @@ local function ensureInMenuOrder()
             for _j, k in ipairs(tools) do
                 if k == MENU_KEY then return end -- 已插入，避免重复
             end
-            -- 优先紧跟内置 statistics 之后，找不到就放分组最前面
+            -- 优先放在内置 statistics（阅读统计）之前一位，找不到就放分组最前面
             local pos = 1
             for i, k in ipairs(tools) do
-                if k == "statistics" then pos = i + 1 break end
+                if k == "statistics" then pos = i break end
             end
             table.insert(tools, pos, MENU_KEY)
             logger.dbg("READINGSTATS: inserted '" .. MENU_KEY .. "' into order of " .. mod_name .. " at pos " .. pos)
