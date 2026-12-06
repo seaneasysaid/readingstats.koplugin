@@ -565,18 +565,12 @@ function ReadingStatsView:buildChartCard()
     end
 
     local chart_h = Screen:scaleBySize(104)
-    -- 数值轴只保留峰值刻度（底部 0 刻度省略，避免在柱子前多出一个 0）
-    local axis_top = TextWidget:new{ text = fmtAxis(maxv), face = f.small }
-    local lh = axis_top:getSize().h
-    local axis_w = axis_top:getSize().w
-    local axis_col = VerticalGroup:new{
-        align = "right",
-        RightContainer:new{ dimen = Geom:new{ w = axis_w, h = lh }, axis_top },
-        VerticalSpan:new{ width = math.max(0, chart_h - lh) },
-    }
+    -- 峰值移到标题后显示，柱状图铺满整卡宽度，不再单独占左侧数值轴列。
+    -- 标签行高仍按 f.small 实测一个字符，保持和原来一致。
+    local tick_sample = TextWidget:new{ text = "0", face = f.small }
+    local lh = tick_sample:getSize().h
 
-    local axis_gap = Size.padding.small
-    local chart_w = math.max(Screen:scaleBySize(60), self.content_width - axis_w - axis_gap)
+    local chart_w = self.content_width
     local gap = Screen:scaleBySize(n > 16 and 2 or 5)
     local bar_w = math.floor((chart_w - (n - 1) * gap) / n)
     if bar_w < 1 then
@@ -616,16 +610,26 @@ function ReadingStatsView:buildChartCard()
         labels_row,
     }
 
+    -- 标题行：「阅读时长趋势」后面直接跟峰值（原左侧数值轴上的最高时长挪到这里）
+    local title_row = HorizontalGroup:new{
+        align = "top",
+        TextWidget:new{ text = "阅读时长趋势", face = f.card, max_width = self.content_width },
+        HorizontalSpan:new{ width = Size.padding.small },
+        TextWidget:new{ text = "峰值" .. fmtAxis(maxv), face = f.caption,
+            fgcolor = Blitbuffer.COLOR_GRAY_7 },
+    }
+
     local content = VerticalGroup:new{
         align = "left",
         self:widthPin(),
-        self:cardTitle("阅读时长趋势"),
-        HorizontalGroup:new{
-            align = "top",
-            axis_col,
-            HorizontalSpan:new{ width = axis_gap },
-            chart_col,
+        title_row,
+        VerticalSpan:new{ width = Size.padding.small },
+        LineWidget:new{
+            dimen = Geom:new{ w = self.content_width, h = self.line_thin },
+            background = Blitbuffer.COLOR_GRAY,
         },
+        VerticalSpan:new{ width = Size.padding.default },
+        chart_col,
     }
     return self:makeCard(content)
 end
