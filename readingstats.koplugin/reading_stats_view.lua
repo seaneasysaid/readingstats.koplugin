@@ -612,7 +612,7 @@ function ReadingStatsView:buildChartCard()
 
     -- 标题行：「阅读时长趋势」后面直接跟峰值（原左侧数值轴上的最高时长挪到这里）
     local title_row = HorizontalGroup:new{
-        align = "top",
+        align = "bottom",
         TextWidget:new{ text = "阅读时长趋势", face = f.card, max_width = self.content_width },
         HorizontalSpan:new{ width = Size.padding.small },
         TextWidget:new{ text = "峰值" .. fmtAxis(maxv), face = f.caption,
