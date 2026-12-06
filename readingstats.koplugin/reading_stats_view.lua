@@ -571,7 +571,14 @@ function ReadingStatsView:buildChartCard()
     local lh = tick_sample:getSize().h
 
     local chart_w = self.content_width
-    local gap = Screen:scaleBySize(n > 16 and 2 or 5)
+    -- 周视图只有 7 根柱，铺满整宽会显得过宽；按宽度比例留白，把柱子收窄、间距拉开。
+    -- 其它周期（月 / 年 / 总）沿用原间距，不受影响。
+    local gap
+    if self.mode == "week" then
+        gap = math.max(Screen:scaleBySize(5), math.floor(chart_w * 0.05))
+    else
+        gap = Screen:scaleBySize(n > 16 and 2 or 5)
+    end
     local bar_w = math.floor((chart_w - (n - 1) * gap) / n)
     if bar_w < 1 then
         bar_w, gap = 1, 0
