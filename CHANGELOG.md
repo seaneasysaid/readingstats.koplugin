@@ -40,6 +40,7 @@
 - **阅读报告 · 趋势柱图铺满**（`reading_stats_view.lua` · `buildChartCard`）：去掉柱图左侧那列数值轴（最高时长刻度），峰值改为「峰值xx小时」并到标题后面显示、用灰色弱化；柱状图从卡片左缘一路铺满到右缘。峰值与标题底边对齐。新增 `chart_peak` 专项冒烟验证峰值文本与铺满宽度。
 - **菜单排序**（`main.lua` · `ensureInMenuOrder`）：「阅读足迹」从内置「阅读统计」（statistics）之后挪到之前一位。
 - **周视图柱图间距**（`reading_stats_view.lua` · `buildChartCard`）：周视图只有 7 根柱，铺满整宽显得过宽；间距改为按卡片宽度 5% 取（`max(scaleBySize(5), chart_w*0.05)`），柱子收窄、间距拉开。月 / 年 / 总视图间距不变。
+- **热力图四大数字**（`heatmap_view.lua`）：`最长空窗 / 最长一口气` 换成 `连续阅读 / 单日最长`。新增 `cur_streak`（从最后阅读日往前数连续天数，跳过未来格、今天未读不清零）；`单日最长` 仍是原来的 `max_day`，只改标签。README 同步；`cur_streak` 8 个边界用例单测通过。
 
 ---
 

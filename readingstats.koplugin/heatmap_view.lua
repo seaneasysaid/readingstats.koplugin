@@ -3,7 +3,7 @@
 --
 -- 版面（自上而下，六段 + 折线 + 页尾）：
 --   1. 顶栏：<< 返回 / 居中标题 / 通栏细线
---   2. 四个大数字：总时长 · 活跃率 · 最长空窗 · 最长一口气
+--   2. 四个大数字：总时长 · 活跃率 · 连续阅读 · 单日最长
 --   3. 区间导航：< 2026-05-04 ~ 2026-11-01 · 近26周 >
 --   4. 网格：周（列）× 7 天（行），起始日对齐周一；下面紧跟图例（含真实阈值）
 --   5. 折线：每周总时长 · 本段 vs 前 N 周（Blitbuffer 没有画线 API，这里逐列画）
@@ -581,6 +581,19 @@ function HeatmapWindow:_build()
         end
     end
 
+    -- 连续阅读天数：从最后一个有阅读的日子往前数连续 >0 的天数；
+    -- 未来格子跳过（尚未到来，不算中断）；今天还没读也不清零，从最后阅读日起算。
+    local cur_streak = 0
+    do
+        local i = #day_list
+        while i > 0 and day_list[i].future do i = i - 1 end
+        while i > 0 and (day_list[i].seconds or 0) <= 0 do i = i - 1 end
+        while i > 0 and (day_list[i].seconds or 0) > 0 do
+            cur_streak = cur_streak + 1
+            i = i - 1
+        end
+    end
+
     -- ---- 每周汇总（本段 / 前 N 周）----
     local cur_wk, prev_wk = {}, {}
     for c = 1, weeks do
@@ -660,8 +673,8 @@ function HeatmapWindow:_build()
         local kpis = {
             { fmtDuration(total_secs), _("总时长") },
             { string.format("%d%%", rate), _("活跃率") },
-            { string.format(_("%d天"), gap_best), _("最长空窗") },
-            { fmtDuration(max_day), _("最长一口气") },
+            { string.format(_("%d天"), cur_streak), _("连续阅读") },
+            { fmtDuration(max_day), _("单日最长") },
         }
 
         for i = 1, 4 do
