@@ -11,7 +11,7 @@ local ReadingInsights = require("reading_insights")
 local ReadingStatsView = require("reading_stats_view")
 
 local MENU_KEY = "reading_stats"
-local PLUGIN_VERSION = "1.0.7"
+local PLUGIN_VERSION = "1.0.8"
 
 -- 兜底执行：KOReader 里菜单回调/动态子菜单一旦抛错，会直接把整个阅读器打回系统
 -- （touchmenu 的 onMenuSelect 没有 pcall）。这里兜住，失败时记日志并弹提示，

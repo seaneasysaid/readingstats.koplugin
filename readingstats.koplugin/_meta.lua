@@ -4,6 +4,6 @@ local _ = require("gettext")
 -- version 只用于「关于」里显示，和 main.lua 的 PLUGIN_VERSION 两处保持一致。
 return {
     fullname = _("阅读足迹"),
-    version = "1.0.7",
+    version = "1.0.8",
     description = _([[轻量版阅读统计：阅读报告、日历阅读统计、阅读热力图与阅读分析，全部数据在本机计算。]]),
 }

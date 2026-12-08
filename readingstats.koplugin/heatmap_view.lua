@@ -562,37 +562,25 @@ function HeatmapWindow:_build()
     end
     local cuts = select(2, computeLevels(day_list))
 
-    -- 最长空窗：首末两个阅读日之间连续 0 天的最大长度
-    local first_i, last_i, gap_run, gap_best = nil, nil, 0, 0
-    for i = 1, #day_list do
-        if day_list[i].seconds > 0 then
-            if not first_i then first_i = i end
-            last_i = i
-        end
-    end
-    if first_i then
-        for i = first_i, last_i do
-            if day_list[i].seconds <= 0 then
-                gap_run = gap_run + 1
-                if gap_run > gap_best then gap_best = gap_run end
-            else
-                gap_run = 0
-            end
-        end
-    end
-
     -- 连续阅读天数：从最后一个有阅读的日子往前数连续 >0 的天数；
-    -- 未来格子跳过（尚未到来，不算中断）；今天还没读也不清零，从最后阅读日起算。
-    local cur_streak = 0
+    -- 未来格子跳过（尚未到来，不算中断）。
+    -- 这是「当前状态」：必须确认最后阅读日就是今天或昨天，断更多天要归零；
+    -- 翻到旧页（offset>0）时那个窗口的最后阅读日可能是几个月前，更不能当当前连续数显示。
+    local cur_streak, last_read_ts = 0, nil
     do
         local i = #day_list
         while i > 0 and day_list[i].future do i = i - 1 end
         while i > 0 and (day_list[i].seconds or 0) <= 0 do i = i - 1 end
+        if i > 0 then last_read_ts = day_list[i].ts end
         while i > 0 and (day_list[i].seconds or 0) > 0 do
             cur_streak = cur_streak + 1
             i = i - 1
         end
     end
+    -- 只有当页且最后阅读日在今天 / 昨天，连续数才算当前有效；否则显示「—」。
+    local days_since_read = last_read_ts and (today_ts - last_read_ts) or nil
+    local streak_live = (offset == 0) and days_since_read
+        and days_since_read >= 0 and days_since_read <= SECS_DAY
 
     -- ---- 每周汇总（本段 / 前 N 周）----
     local cur_wk, prev_wk = {}, {}
@@ -670,10 +658,12 @@ function HeatmapWindow:_build()
         -- 活跃率 = 有阅读的天 / 区间内已经过去的天数（未来的白格不算缺席，elapsed 上面已数好）
         local rate = (elapsed > 0) and math.floor(active_days * 100 / elapsed + 0.5) or 0
 
+        local streak_text = streak_live
+            and string.format(_("%d天"), cur_streak) or _("—")
         local kpis = {
             { fmtDuration(total_secs), _("总时长") },
             { string.format("%d%%", rate), _("活跃率") },
-            { string.format(_("%d天"), cur_streak), _("连续阅读") },
+            { streak_text, _("连续阅读") },
             { fmtDuration(max_day), _("单日最长") },
         }
 
@@ -883,8 +873,14 @@ function HeatmapWindow:_build()
             if ok_t and type(t) == "table" and t.month ~= last_month then
                 last_month = t.month
                 if (i - last_col) >= 2 then
-                    addText(tostring(t.month) .. _("月"), face_small, C_TEXT,
-                        cur_pts[i][1], plot_bottom + SB(3))
+                    local mlab = tostring(t.month) .. _("月")
+                    local tw = TextWidget:new{ text = mlab, face = face_small, fgcolor = C_TEXT }
+                    local mw = tw:getSize().w
+                    -- 最后一个刻度锚在 grid_x1，左对齐会贴到屏幕右缘；
+                    -- 超界时右对齐到 grid_x1，留出跟网格一致的右边距。
+                    local mx = cur_pts[i][1]
+                    if mx + mw > grid_x1 then mx = grid_x1 - mw end
+                    addText(mlab, face_small, C_TEXT, mx, plot_bottom + SB(3), nil, tw)
                     last_col = i
                 end
             end
