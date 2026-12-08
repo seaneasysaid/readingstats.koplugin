@@ -19,6 +19,14 @@
 
 - **删除 `gap_best` 死代码**（`heatmap_view.lua`）：`first_i / last_i / gap_run / gap_best` 那段空窗计算在 KPI 换成 `cur_streak` 后已无人使用，整段 15 行删除。
 
+### 📱 实机验证（Kindle Voyage + Kobo · 2026-12-08）
+
+- **双端部署**：Kobo（`K:`）与 Kindle Voyage（`N:`）各 8 个文件，逐一 SHA256 与本地一致（8/8 MATCH）。`_meta.lua`（1.0.8）、`main.lua`（`PLUGIN_VERSION` 1.0.8）、`heatmap_view.lua`（42,429 B）三处关键文件时间戳均为 `12-08 11:24`。
+- **两机均重启加载新代码**：Kindle `19:18:19 initializing for device KindleVoyage`、Kobo `19:18:51 initializing for device Kobo_io`，均为 `Looking for plugins in directory: plugins` 之后的干净进程；两机 KOReader 同为 `v2026.07.2`。
+- **屏幕尺寸**：Kindle Voyage 1072×1448；Kobo 1264×1680（300 dpi）——本次两处版面修复（月份刻度右对齐、峰值与标题底边对齐）在宽窄两个极端尺寸上都已由机主实机打开确认。
+- **本插件零报错**：两机 `crash.log` 中 `readingstats` / `READINGSTATS` / `HeatmapWindow` 相关的 Traceback、`attempt to index`、`LUA ERROR` 均为 0；`gap_best` 死代码删除后无残留调用报错（设备端 `grep gap_best` = 0 命中），`streak_live` 归零逻辑已在两机生效。
+- **与插件无关的既有报错**：仅 `failed to register crengine font`（Kindle 为 `/mnt/us/fonts/FZSKBXKK.ttf`、Kobo 为 `fonts/kobo/encrypted/*.ttf`），两机每次启动都有，属设备端字体文件问题，与本插件无因果关系。
+
 ### 关于 v1.0.7 的原地更新
 
 - v1.0.7（12-06 发布）之后曾原地更新过几次但未升版本号：阅读报告趋势柱图铺满 + 峰值灰字对齐、菜单「阅读足迹」挪到内置「阅读统计」之前、周视图柱图间距调宽、热力图四大数字改为「总时长 / 活跃率 / 连续阅读 / 单日最长」及重渲截图。这些增量现在都收进 v1.0.8，以免 12-06 装过的用户无从得知。
