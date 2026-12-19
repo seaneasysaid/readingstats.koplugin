@@ -1297,7 +1297,7 @@ end
 Dispatcher:registerAction("reading_insights_popup", {
     category = "none",
     event = "ShowReadingInsightsPopup",
-    title = _("Reading statistics: reading insights"),
+    title = _("阅读足迹: 阅读分析"),
     general = true,
 })
 

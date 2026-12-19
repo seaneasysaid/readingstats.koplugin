@@ -5,13 +5,16 @@
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _               = require("gettext")
 local logger          = require("logger")
+local Dispatcher      = require("dispatcher")
+local ReaderUI        = require("apps/reader/readerui")
+local FileManager     = require("apps/filemanager/filemanager")
 local CalendarStats   = require("calendar_stats")
 local HeatmapView     = require("heatmap_view")
 local ReadingInsights = require("reading_insights")
 local ReadingStatsView = require("reading_stats_view")
 
 local MENU_KEY = "reading_stats"
-local PLUGIN_VERSION = "1.0.8"
+local PLUGIN_VERSION = "1.0.9"
 
 -- 兜底执行：KOReader 里菜单回调/动态子菜单一旦抛错，会直接把整个阅读器打回系统
 -- （touchmenu 的 onMenuSelect 没有 pcall）。这里兜住，失败时记日志并弹提示，
@@ -146,6 +149,52 @@ github.com/seaneasysaid/readingstats.koplugin]], PLUGIN_VERSION),
 
     logger.dbg("READINGSTATS: addToMainMenu() ok; sub_item_table=",
         tostring(menu_items[MENU_KEY].sub_item_table ~= nil))
+end
+
+-- ============================================================
+-- 手势直达：注册成系统「阅读统计动作」，可在手势插件里把任意手势绑到指定页面。
+-- 日历阅读统计（calendar_stats_action）与阅读分析（reading_insights_popup）
+-- 已在各自文件顶层注册；这里补上缺的「阅读报告」与「阅读热力图」，
+-- 四个页面就都能在手势动作列表里选到。菜单结构不变。
+-- ============================================================
+local function flushStats(ui_self)
+    if ui_self and ui_self.statistics and ui_self.statistics.insertDB then
+        pcall(function() ui_self.statistics:insertDB() end)
+    end
+end
+
+Dispatcher:registerAction("reading_report_action", {
+    category = "none",
+    event = "ShowReadingReport",
+    title = _("阅读足迹: 阅读报告"),
+    general = true,
+})
+Dispatcher:registerAction("reading_heatmap_action", {
+    category = "none",
+    event = "ShowReadingHeatmap",
+    title = _("阅读足迹: 阅读热力图"),
+    general = true,
+})
+
+function ReaderUI:onShowReadingReport()
+    flushStats(self)
+    safeCall("阅读报告", function() ReadingStatsView.show(self, "month", nil) end)
+    return true
+end
+function FileManager:onShowReadingReport()
+    flushStats(self)
+    safeCall("阅读报告", function() ReadingStatsView.show(self, "month", nil) end)
+    return true
+end
+function ReaderUI:onShowReadingHeatmap()
+    flushStats(self)
+    safeCall("阅读热力图", function() HeatmapView.show() end)
+    return true
+end
+function FileManager:onShowReadingHeatmap()
+    flushStats(self)
+    safeCall("阅读热力图", function() HeatmapView.show() end)
+    return true
 end
 
 return ReadingStats

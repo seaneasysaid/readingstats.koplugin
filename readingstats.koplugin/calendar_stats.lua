@@ -1609,7 +1609,7 @@ end
 
 Dispatcher:registerAction(
     "calendar_stats_action",
-    { category = "none", event = "CalendarStats", title = _("日历阅读统计"), general = true }
+    { category = "none", event = "CalendarStats", title = _("阅读足迹: 日历阅读统计"), general = true }
 )
 
 local function showCalendarStats()
